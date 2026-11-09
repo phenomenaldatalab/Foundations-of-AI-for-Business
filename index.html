@@ -136,9 +136,21 @@
   #listViewBar{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap}
   #listViewBar .btn{font-size:11px;padding:5px 8px}
   #rawList.outline-mode{display:grid}
-  .outline-children{list-style:none;margin:0;padding:4px 6px 6px 14px;border-left:2px solid var(--line2)}
-  .cluster-group{border:1px solid var(--cluster-color,var(--line));border-radius:8px;margin:6px 0;background:var(--panel);min-width:0}
-  .cluster-head{display:flex;align-items:center;gap:6px;padding:7px 8px;cursor:grab}
+  .outline-children{list-style:none;margin:0;padding:0;border:0}
+  .cluster-group{border:0;margin:0;background:transparent;min-width:0}
+  .cluster-head{display:flex;align-items:center;gap:4px;padding:0;cursor:grab;min-width:0;position:relative}
+  .cluster-head>.cluster-representative{flex:1;min-width:0;padding:4px 6px}
+  .cluster-circle{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 8px;width:8px;height:16px;padding:0;border:0;background:transparent;color:#adb5bd;font-size:0;cursor:pointer}
+  .cluster-circle::before{content:'';width:8px;height:8px;box-sizing:border-box;border:1px solid currentColor;border-radius:50%}
+  .cluster-circle::after{content:'';position:absolute;inset:-4px -6px}
+  .cluster-circle[aria-expanded]::before{border:1px solid currentColor;background:currentColor;
+    box-shadow:0 0 0 1px var(--panel),0 0 0 2px currentColor}
+  .cluster-circle:hover,.cluster-circle:focus-visible{background:var(--accent-soft);border-radius:4px}
+  .cluster-representative>.lbl{font-weight:inherit}
+  .cluster-group .crow{padding:4px 6px}
+  .cluster-tools{position:absolute;right:0;top:-20px;display:flex;gap:2px;opacity:0;visibility:hidden;background:var(--panel);z-index:2}
+  .cluster-head:hover>.cluster-tools,.cluster-head:focus-within>.cluster-tools{opacity:1;visibility:visible}
+  .cluster-grip{position:absolute;left:-8px;top:50%;transform:translateY(-50%);width:8px;font-size:12px;color:var(--muted);cursor:grab;user-select:none}
   .cluster-head .cluster-name{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
   .cluster-name[contenteditable=true]{outline:2px solid var(--accent-soft);cursor:text}
   .cluster-color{width:19px;height:21px;padding:0;border:0;background:transparent;cursor:pointer;flex-shrink:0}
@@ -148,12 +160,22 @@
   .outline-entry.drop-inside{outline:2px solid var(--accent);background:var(--accent-soft)}
   .outline-entry.drop-cluster{outline:2px dashed var(--accent);background:var(--accent-soft)}
   .outline-entry.drop-cluster::after{content:'Create cluster…';color:var(--accent);font-size:11px;padding:2px 8px;pointer-events:none}
+  #rawList .outline-slot{display:none}
+  #rawList .crow.outline-choice-target{position:relative;padding-top:40px;padding-bottom:40px}
+  #rawList .outline-choice-target>.outline-slot{display:block;position:absolute;left:22px;right:4px;height:32px;
+    border:1px dashed var(--line2);border-radius:4px;font-size:11px;line-height:30px;text-align:center;color:var(--muted);background:var(--panel)}
+  #rawList .outline-slot[data-drop-mode=before]{top:1px}
+  #rawList .outline-slot[data-drop-mode=after]{bottom:1px}
+  #rawList .outline-slot.slot-active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+  #rawList.outline-drag-choices .crow.drop-cluster::after{display:none}
   .outline-empty{padding:8px 10px;font-size:11px;color:var(--muted)}
   #rawList .cat:empty{display:none}
   #rawList .cat{max-width:95px}
   .crow{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid transparent;
         border-radius:6px;cursor:grab}
   .crow:hover{background:#f6f7f9;border-color:var(--line2)}
+  .crow[draggable=true]{user-select:none}
+  .crow [contenteditable=true]{user-select:text}
   .crow.used{background:#f0fbf4}
   .crow.multi-selected{background:var(--accent-soft);border-color:var(--accent)}
   #right.select-mode .crow{user-select:none}
@@ -408,6 +430,7 @@
         <option value="session5">Evolutionary strategies</option>
         <option value="session6">Search Strategy</option>
         <option value="session7">Representation</option>
+        <option value="session8">Knowledge Representation &amp; Reasoning</option>
       </select>
       <button class="btn" id="bAddDataset" title="Create an empty dataset">+ Dataset</button>
     </div>
@@ -524,8 +547,6 @@
     <h2 id="clusterHeading">Create cluster</h2>
     <label for="clusterName">Cluster name</label>
     <input id="clusterName" maxlength="100" autocomplete="off" required>
-    <label for="clusterColor">Border color</label>
-    <input id="clusterColor" type="color" value="#2f6df6" style="display:block;width:64px;height:36px;margin:6px 0;cursor:pointer">
     <div id="clusterError" role="alert"></div>
     <div class="dialogActions">
       <button class="btn" type="button" id="bClusterCancel">Cancel</button>
@@ -561,7 +582,8 @@ const SESSION_INFO = [
   {id:"session4", name:"Interaction Strategies"},
   {id:"session5", name:"Evolutionary strategies"},
   {id:"session6", name:"Search Strategy"},
-  {id:"session7", name:"Representation"}
+  {id:"session7", name:"Representation"},
+  {id:"session8", name:"Knowledge Representation & Reasoning"}
 ];
 const datasetsFor = state => SESSION_INFO.concat(Array.isArray(state.customDatasets)?state.customDatasets:[]);
 const datasetName = (id,state=S) =>
@@ -961,12 +983,44 @@ function session7Concepts(){
     ...labels.map(label=>({id:'s7c_'+String(++i).padStart(3,'0'),label,type:null,sub:null,mine:false,session:'session7'}))
   ]);
 }
+const SESSION8_GROUPS = [
+  ['task environment/assumptions',[
+    'phenomena','events','given phenomena'
+  ]],
+  ['data',[
+    'knowledge base','commonsense knowledge','default assumptions about the world','concepts','facts','facts about events in the world','possible actions','probable effects of actions','objects and relations in the physical world','concepts and principles','concepts','levels of abstraction','contexts','speech acts','pragmatic context','cultural contexts','temporal contexts','spatial contexts','retrieved documents','external repositories','repository','bit string patterns','vector databases','concepts as statistical relationships','conceptual distance','knowledge graphs','multimodal data','world models','context engineering','RAG (retrieval-augmented generation)'
+  ]],
+  ['representations',[
+    'knowledge representation','ontologies','propositions','premises','explicit knowledge','implicit knowledge','declarative representation','procedural representation','complexity of knowledge representations'
+  ]],
+  ['problem-solving processes',[
+    'inference engine','reasoning','stable facts about the world','facts','situation','inferring','commonsense reasoning','telling facts about a situation/giving advice','statistical prediction','trial-and-error action','logical entailment','list processing','elaborating commonsense knowledge','elaboration','abstracting procedural knowledge into objects','planning','scientific reasoning','syntactic operations','semantic operations','pragmatic operations','modifying goals','elaboration effort','garbage collection','chain-of-thought reasoning','statements about objects, properties, and relationships','default reasoning','default assumptions','prompts','updating external data sources','retraining the model','modifying prompts','logical reasoning procedures','reasoning about how conclusions were reached'
+  ]],
+  ['cognitive assumptions',['knowledge of phenomena']],
+  ['technologies/tools',[
+    'AI systems as public utilities','expressive languages','SQL databases','Boltzmann machines','formal languages','formal databases'
+  ]],
+  ['outcomes',[
+    'efficiency gains','frame problem','precise logical reasoning','sound reasoning','reliability','common sense','relevance of actions','elaboration tolerance','syntactic garbage','semantic garbage','garbage','elaboration tolerance','integrity in storing and updating data','expressiveness','emergent ability','correctness','clarity'
+  ]],
+  ['settings',['supermarket example','soccer example']],
+  ['theories/people/places',[
+    'heuristic approach','epistemological approach','John McCarthy','MIT AI lab','Stanford AI lab','Advice taker','Lisp','deep learning approach','mathematical logic approach','mathematical logic'
+  ]]
+];
+function session8Concepts(){
+  let i=0,h=0;
+  return SESSION8_GROUPS.flatMap(([heading,labels])=>[
+    {id:'s8h_'+String(++h).padStart(3,'0'),label:heading,type:null,sub:null,mine:false,session:'session8'},
+    ...labels.map(label=>({id:'s8c_'+String(++i).padStart(3,'0'),label,type:null,sub:null,mine:false,session:'session8'}))
+  ]);
+}
 const PALETTE = ["#1c1f24","#2f6df6","#12b886","#f59f00","#e64980","#7950f2"];
 const LEGACY_STORE_KEY = "concept-explorer-v2";
 /* Old deployed pages cannot write this key. Keep their original key untouched. */
 const STORE_KEY = "concept-explorer-protected-v1";
-const STORAGE_BUILD = "2026-11-01-representation";
-const SUPPORTED_SCHEMA = 14;
+const STORAGE_BUILD = "2026-11-09-knowledge-representation-reasoning";
+const SUPPORTED_SCHEMA = 16;
 const RECOVERY_PREFIX = STORE_KEY+"-recovery-";
 /* Keep one untouched copy of pre-dataset browser data. This uses a different
    key, so the schema upgrade can never be the only remaining copy. */
@@ -1012,6 +1066,18 @@ function ensureListTrees(d){
     }
     for(const c of clusters)if(!groups.has(c.id))roots.push({kind:'cluster',id:c.id,children:[]});
     d.listTrees[session]=roots;
+    function representatives(items){
+      for(const item of items){
+        if(item.kind!=='cluster')continue;
+        representatives(item.children);
+        const cluster=clusters.find(c=>c.id===item.id);
+        const members=outlineConceptIds(item.children);
+        if(!members.includes(cluster.representativeId))
+          cluster.representativeId=(item.children.find(c=>c.kind==='concept')||{}).id||members[0]||null;
+        if(cluster.representativeUI!==1){cluster.closed=true;cluster.representativeUI=1;}
+      }
+    }
+    representatives(roots);
   }
   d.listView='grouped';
   return d;
@@ -1035,7 +1101,7 @@ function clusterConcepts(id,state=S){
 function blankOntRow(){ const r={id:nid("o")}; (S&&S.types?S.types:DEFAULT_TYPES).forEach(t=>r[t.id]=""); return r; }
 function blankState(){
   return {
-    schema:14,
+    schema:16,
     clusters:[],listTrees:{},listView:"grouped",
     activeSession:"session1",
     customDatasets:[],
@@ -1044,7 +1110,7 @@ function blankState(){
     subs: baseSubs(),
     concepts: SAMPLE.map(([type,sub,label])=>({
       id:nid("c"), label, type, sub: sub ? type+"::"+slug(sub) : null,
-      mine:false, session:"session1" })).concat(session2Concepts(),session3Concepts(),session4Concepts(),session5Concepts(),session6Concepts(),session7Concepts()),
+      mine:false, session:"session1" })).concat(session2Concepts(),session3Concepts(),session4Concepts(),session5Concepts(),session6Concepts(),session7Concepts(),session8Concepts()),
     causal:[{id:nid("r"), depth:0, text:""}],
     ont:[blankOntRow(), blankOntRow(), blankOntRow()],
     scene:{strokes:[], nodes:[], texts:[], links:[], categoryCards:[]},
@@ -1323,7 +1389,7 @@ function addSession4Seed(d){ return seedSession(d, session4Concepts()); }
 function addSession5Seed(d){ return seedSession(d, session5Concepts()); }
 function addSession6Seed(d){ return seedSession(d, session6Concepts()); }
 function addDatasetSeeds(d){
-  return seedSession(addSession6Seed(addSession5Seed(addSession4Seed(addSession3Seed(addSession2Seed(d))))),session7Concepts());
+  return seedSession(seedSession(addSession6Seed(addSession5Seed(addSession4Seed(addSession3Seed(addSession2Seed(d))))),session7Concepts()),session8Concepts());
 }
 function removeDefaultSession2Categories(d){
   d.types=d.types||[]; d.concepts=d.concepts||[];
@@ -1348,7 +1414,7 @@ function markLegacyAsSession1(d){
 function migrate(d){
   if(d.schema!==undefined && (!Number.isInteger(d.schema)||d.schema>SUPPORTED_SCHEMA))
     throw new Error("Unsupported workspace version");
-  if(d.schema===14||d.schema===13||d.schema===12) return markLegacyAsSession1(d);
+  if(d.schema===16||d.schema===15||d.schema===14||d.schema===13||d.schema===12) return markLegacyAsSession1(d);
   if(d.schema===11){                /* add Search Strategy without touching existing work */
     markLegacyAsSession1(d);
     d.schema=12;
@@ -1444,9 +1510,11 @@ function bindNodes(d){
   return d;
 }
 function hydrate(d){
-  const needsRepresentation=d.schema!==14;
+  const needsRepresentation=!d.schema||d.schema<14;
+  const needsKnowledgeRepresentation=!d.schema||d.schema<16;
   d=migrate(d);
   if(needsRepresentation)seedSession(d,session7Concepts());
+  if(needsKnowledgeRepresentation)seedSession(d,session8Concepts());
   d.schema=SUPPORTED_SCHEMA;
   delete d.recoveryBaseRaw;delete d.recoveryLegacyRaw;delete d.recoveryDraftAt;
   d.customDatasets = Array.isArray(d.customDatasets) ? d.customDatasets : [];
@@ -2401,18 +2469,17 @@ const clusterBackdrop=document.getElementById("clusterBackdrop");
 const clusterName=document.getElementById("clusterName");
 let clusterRequest=null,clusterReturnFocus=null;
 function hideConceptMenu(){conceptMenu.hidden=true;}
-function openClusterDialog(empty=false,dropIds=null){
+function openClusterDialog(empty=false,dropIds=null,dropSide='after'){
   empty=empty===true;
   const concepts=dropIds?dropIds.map(id=>activeConcepts().find(c=>c.id===id)).filter(Boolean):selectedConcepts();
   if(!empty&&concepts.length<2){hideConceptMenu();toast("Select at least two concepts to create a cluster");return;}
   clusterReturnFocus=document.activeElement;
-  clusterRequest={session:S.activeSession,ids:empty?[]:concepts.map(c=>c.id)};
+  clusterRequest={session:S.activeSession,ids:empty?[]:concepts.map(c=>c.id),dropSide};
   hideConceptMenu();
   let n=1;while(S.clusters.some(t=>sessionOf(t)===S.activeSession&&t.name.toLowerCase()===("Cluster "+n).toLowerCase()))n++;
   clusterName.value="Cluster "+n;
-  document.getElementById('clusterColor').value=TYPE_COLORS[S.clusters.length%TYPE_COLORS.length];
   document.getElementById("clusterError").textContent="";
-  clusterBackdrop.hidden=false;clusterName.focus();clusterName.select();
+  document.getElementById('clusterDialog').requestSubmit();
 }
 function closeClusterDialog(){
   clusterBackdrop.hidden=true;clusterRequest=null;
@@ -2439,13 +2506,15 @@ document.getElementById("clusterDialog").addEventListener("submit",e=>{
   const roots=S.listTrees[S.activeSession]||(S.listTrees[S.activeSession]=[]);
   const first=concepts.length?locateOutline(roots,{kind:'concept',id:concepts[0].id}):null;
   const container=first?first.items:roots,index=first?first.index:roots.length;
-  const entries=concepts.map(c=>({kind:'concept',id:c.id}));
+  const ordered=clusterRequest.dropSide==='before'&&concepts.length?concepts.slice(1).concat(concepts[0]):concepts;
+  const entries=ordered.map(c=>({kind:'concept',id:c.id}));
+  const removedBefore=entries.filter(ref=>{const hit=locateOutline(roots,ref);return hit?.items===container&&hit.index<index;}).length;
   entries.forEach(ref=>{const hit=locateOutline(roots,ref);if(hit)hit.items.splice(hit.index,1);});
-  S.clusters.push({id,name,color:document.getElementById('clusterColor').value,session:S.activeSession,closed:false});
-  container.splice(Math.min(index,container.length),0,{kind:'cluster',id,children:entries});
+  S.clusters.push({id,name,color:TYPE_COLORS[S.clusters.length%TYPE_COLORS.length],session:S.activeSession,closed:true,representativeId:concepts[0]?.id||null,representativeUI:1});
+  container.splice(Math.min(index-removedBefore,container.length),0,{kind:'cluster',id,children:entries});
   S.listView='grouped';
   closeClusterDialog();persist();renderRight();
-  toast("Created cluster “"+name+"” with "+concepts.length+" concepts");
+  toast("Grouped "+concepts.length+" concepts");
 });
 document.getElementById('bEmptyCluster').addEventListener('click',()=>openClusterDialog(true));
 document.getElementById("right").addEventListener("contextmenu",e=>{
@@ -2524,7 +2593,7 @@ function makeCategoryDropTarget(el,type,sub){
 }
 function conceptRow(c,opts){
   opts=opts||{};
-  const li=document.createElement("li");
+  const li=document.createElement(opts.tagName||"li");
   li.className="crow"+(onBoard(c)?" used":"");
   li.dataset.conceptId=c.id;
   li.classList.toggle("multi-selected",selectedConceptIds.has(c.id));
@@ -2541,6 +2610,7 @@ function conceptRow(c,opts){
     }
   });
   li.draggable=true;
+  li.title='Drag onto a concept to group; hold Shift while dragging to reorder only';
   li.addEventListener("dragstart", e=>{
     const batch=selectedConceptIds.has(c.id)?selectedConcepts():[c];
     outlineDragRefs=batch.map(x=>({kind:'concept',id:x.id}));
@@ -2550,9 +2620,10 @@ function conceptRow(c,opts){
     e.dataTransfer.effectAllowed=(opts.reorderable||opts.categoryMovable)?"copyMove":"copy";
     conceptDraggingId=c.id;conceptDraggingIds=batch.map(x=>x.id);
     if(opts.reorderable||opts.categoryMovable) li.classList.add("dragging");
+    if(opts.reorderable)showOutlineDropChoices();
   });
   li.addEventListener("dragend",()=>{
-    conceptDraggingId=null;conceptDraggingIds=[];outlineDragRefs=[];li.classList.remove("dragging");clearConceptDropMarks();
+    conceptDraggingId=null;conceptDraggingIds=[];outlineDragRefs=[];li.classList.remove("dragging");clearConceptDropMarks();hideOutlineDropChoices();
   });
   if(opts.reorderable||opts.categoryMovable){
     li.addEventListener("dragover",e=>{
@@ -2601,10 +2672,10 @@ function conceptRow(c,opts){
   dot.className="dot"; dot.style.background=catColor(c); li.appendChild(dot);
 
   const lbl=document.createElement("span");
-  lbl.className="lbl"; lbl.textContent=c.label;
+  lbl.className="lbl"; lbl.textContent=c.label;lbl.draggable=true;
   lbl.title=c.label+"\nDouble-click to annotate / use + to add to board / ✎ to rename";
   function startEdit(){
-    lbl.contentEditable="true"; lbl.focus();
+    lbl.contentEditable="true";lbl.draggable=false; lbl.focus();
     const sel=document.getSelection(); sel.removeAllRanges();
     const rg=document.createRange(); rg.selectNodeContents(lbl); sel.addRange(rg);
   }
@@ -2614,7 +2685,7 @@ function conceptRow(c,opts){
     e.stopPropagation();
   });
   lbl.addEventListener("blur", ()=>{
-    lbl.contentEditable="false";
+    lbl.contentEditable="false";lbl.draggable=true;
     const v=lbl.textContent.trim();
     if(v && v!==c.label){ c.label=v; persist(); renderRight(); } else lbl.textContent=c.label;
   });
@@ -2689,6 +2760,26 @@ function ungroupCluster(id){
   clusterOf(id).archived=true;
   persist();renderRight();toast('Ungrouped — concepts and child clusters were kept');
 }
+function setClusterRepresentative(clusterId,conceptId){
+  ensureListTrees(S);
+  const cluster=clusterOf(clusterId);
+  if(!cluster||!clusterConcepts(clusterId).some(c=>c.id===conceptId))return;
+  cluster.representativeId=conceptId;
+  persist();renderRight();
+}
+function clusterCircle(cluster,concept,representative,open){
+  const button=document.createElement('button');
+  button.type='button';button.className='cluster-circle';button.textContent=representative?'●':'○';
+  button.title=representative?(open?'Collapse cluster':'Expand cluster'):'Make representative';
+  button.setAttribute('aria-label',representative?button.title+' — '+concept.label:'Make '+concept.label+' the cluster representative');
+  if(representative)button.setAttribute('aria-expanded',String(open));
+  button.addEventListener('click',e=>{
+    e.stopPropagation();
+    if(representative){cluster.closed=open;persist();renderRaw();}
+    else setClusterRepresentative(cluster.id,concept.id);
+  });
+  return button;
+}
 function renderOutline(ul){
   const term=q(),roots=S.listTrees[S.activeSession]||[];
   function matches(item){
@@ -2696,44 +2787,54 @@ function renderOutline(ul){
     if(item.kind==='concept')return (S.concepts.find(c=>c.id===item.id)?.label||'').toLowerCase().includes(term);
     return (clusterOf(item.id)?.name||'').toLowerCase().includes(term)||item.children.some(matches);
   }
-  function append(items,parent,inherited=false){
+  function append(items,parent,inherited=false,owner=null,representativeHead=null){
     for(const item of items){
-      if(!inherited&&!matches(item))continue;
+      const ownRepresentative=representativeHead&&item.kind==='concept'&&item.id===owner.representativeId;
+      if(!inherited&&!matches(item)&&!ownRepresentative)continue;
       if(item.kind==='concept'){
+        if(ownRepresentative){
+          const slot=document.createElement('li');slot.className='outline-representative-entry';slot.appendChild(representativeHead);parent.appendChild(slot);continue;
+        }
         const c=S.concepts.find(c=>c.id===item.id);if(!c)continue;
         const li=conceptRow(c,{reorderable:true,showStar:true});li.classList.add('outline-entry');
+        if(owner)li.querySelector('.dot').replaceWith(clusterCircle(owner,c,false,true));
         li.dataset.outlineKind='concept';li.dataset.outlineId=item.id;parent.appendChild(li);continue;
       }
       const cluster=clusterOf(item.id);if(!cluster)continue;
       const li=document.createElement('li');li.className='outline-entry cluster-group';
-      li.dataset.outlineKind='cluster';li.dataset.outlineId=item.id;li.style.setProperty('--cluster-color',cluster.color);
-      const head=document.createElement('div');head.className='cluster-head';head.draggable=true;
+      li.dataset.outlineKind='cluster';li.dataset.outlineId=item.id;
+      const head=document.createElement('div');head.className='cluster-head';head.dataset.clusterId=cluster.id;head.draggable=true;
       const open=!!term||!cluster.closed;
-      head.appendChild(iconBtn(open?'▾':'▸',open?'Collapse cluster':'Expand cluster',()=>{cluster.closed=open;persist();renderRaw();}));
-      const color=document.createElement('input');color.type='color';color.value=cluster.color||'#2f6df6';color.className='cluster-color';
-      color.setAttribute('aria-label','Border color for '+cluster.name);
-      color.title='Click to choose cluster border color';
-      color.addEventListener('input',()=>{cluster.color=color.value;li.style.setProperty('--cluster-color',cluster.color);persist();render();});head.appendChild(color);
-      const name=document.createElement('span');name.className='cluster-name';name.textContent=cluster.name;name.title='Double-click to rename; drag the heading to move the cluster';
-      name.addEventListener('dblclick',e=>{e.stopPropagation();name.contentEditable='true';name.focus();const range=document.createRange();range.selectNodeContents(name);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);});
-      name.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();name.blur();}if(e.key==='Escape'){name.textContent=cluster.name;name.blur();}});
-      name.addEventListener('blur',()=>{const value=name.textContent.trim();name.contentEditable='false';if(value){cluster.name=value;persist();render();}else name.textContent=cluster.name;});head.appendChild(name);
-      const count=document.createElement('span');count.className='cluster-size';count.textContent=outlineConceptIds(item.children).length;head.appendChild(count);
-      head.appendChild(iconBtn('+','Add cluster to board',()=>placeClusterCard(cluster)));
-      head.appendChild(iconBtn('⤴','Ungroup; keep all concepts and child clusters',function(){twoStep(this,'Sure?',()=>ungroupCluster(cluster.id));}));
+      const representative=S.concepts.find(c=>c.id===cluster.representativeId);
+      const grip=document.createElement('span');grip.className='cluster-grip';grip.textContent='⠿';grip.draggable=true;grip.title='Drag to move the whole cluster';head.appendChild(grip);
+      if(representative){
+        const row=conceptRow(representative,{reorderable:true,showStar:true,tagName:'div'});
+        row.classList.add('cluster-representative');row.querySelector('.dot').replaceWith(clusterCircle(cluster,representative,true,open));
+        head.appendChild(row);
+      }else{
+        head.appendChild(iconBtn(open?'●':'○',open?'Collapse cluster':'Expand cluster',()=>{cluster.closed=open;persist();renderRaw();}));
+        const name=document.createElement('span');name.className='cluster-name';name.textContent=cluster.name;head.appendChild(name);
+      }
+      const tools=document.createElement('div');tools.className='cluster-tools';
+      tools.appendChild(iconBtn('+','Add cluster to board',()=>placeClusterCard(cluster)));
+      tools.appendChild(iconBtn('⤴','Ungroup; keep all concepts and child clusters',function(){twoStep(this,'Sure?',()=>ungroupCluster(cluster.id));}));
+      head.appendChild(tools);
       head.addEventListener('dragstart',e=>{
+        if(e.target.closest('.crow'))return;
         if(e.target.closest('button,input,[contenteditable=true]')){e.preventDefault();return;}
         outlineDragRefs=[{kind:'cluster',id:item.id}];conceptDraggingIds=outlineConceptIds(item.children);conceptDraggingId=conceptDraggingIds[0]||null;
         e.dataTransfer.setData('text/cluster-id',cluster.id);
         e.dataTransfer.setData('application/x-concept-ids',JSON.stringify(conceptDraggingIds));
         e.dataTransfer.setData('text/plain',clusterConcepts(cluster.id).map(conceptNoteText).join('\n\n'));
         e.dataTransfer.effectAllowed='copyMove';
+        showOutlineDropChoices();
       });
-      head.addEventListener('dragend',()=>{outlineDragRefs=[];conceptDraggingId=null;conceptDraggingIds=[];clearOutlineMarks();});
-      li.appendChild(head);
+      head.addEventListener('dragend',()=>{outlineDragRefs=[];conceptDraggingId=null;conceptDraggingIds=[];clearOutlineMarks();hideOutlineDropChoices();});
+      const inlineRepresentative=open&&item.children.some(child=>child.kind==='concept'&&child.id===cluster.representativeId);
+      if(!inlineRepresentative)li.appendChild(head);
       if(open){
         const body=document.createElement('ul');body.className='outline-children';
-        append(item.children,body,inherited||(!!term&&cluster.name.toLowerCase().includes(term)));
+        append(item.children,body,inherited||(!!term&&cluster.name.toLowerCase().includes(term)),cluster,inlineRepresentative?head:null);
         if(!body.children.length){const empty=document.createElement('li');empty.className='outline-empty';empty.textContent='Drop concepts or clusters here';body.appendChild(empty);}
         li.appendChild(body);
       }
@@ -2743,19 +2844,53 @@ function renderOutline(ul){
   append(roots,ul);
   if(!ul.children.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=term?'No matching concepts or clusters':'No concepts yet';ul.appendChild(empty);}
 }
-function clearOutlineMarks(){document.querySelectorAll('.outline-entry.drop-before,.outline-entry.drop-after,.outline-entry.drop-inside,.outline-entry.drop-cluster').forEach(n=>n.classList.remove('drop-before','drop-after','drop-inside','drop-cluster'));}
+function showOutlineDropChoices(row=null){
+  const list=document.getElementById('rawList');
+  if(row&&row===list.querySelector('.outline-choice-target'))return;
+  hideOutlineDropChoices();
+  list.classList.add('outline-drag-choices');
+  if(!row||!list.contains(row)||conceptDraggingIds.includes(row.dataset.conceptId)||!outlineDragRefs.every(ref=>ref.kind==='concept'))return;
+  row.classList.add('outline-choice-target');
+    for(const mode of ['before','after']){
+      const slot=document.createElement('span');slot.className='outline-slot';slot.dataset.dropMode=mode;
+      slot.textContent=mode==='before'?'Group above':'Group below';slot.setAttribute('aria-hidden','true');
+      row.appendChild(slot);
+    }
+}
+function hideOutlineDropChoices(){
+  const list=document.getElementById('rawList');
+  list.classList.remove('outline-drag-choices');
+  list.querySelectorAll('.outline-slot').forEach(slot=>slot.remove());
+  list.querySelectorAll('.outline-choice-target').forEach(row=>row.classList.remove('outline-choice-target'));
+}
+function clearOutlineMarks(){
+  document.querySelectorAll('.outline-entry.drop-before,.outline-entry.drop-after,.outline-entry.drop-inside,.outline-entry.drop-cluster').forEach(n=>n.classList.remove('drop-before','drop-after','drop-inside','drop-cluster'));
+  document.querySelectorAll('.slot-active').forEach(n=>n.classList.remove('slot-active'));
+}
 function outlineDropAt(e){
   const entry=e.target.closest('.outline-entry');
   if(!entry)return {target:null,mode:'after'};
   const target={kind:entry.dataset.outlineKind,id:entry.dataset.outlineId};
-  const r=(target.kind==='cluster'?entry.querySelector('.cluster-head'):entry).getBoundingClientRect();
+  const row=e.target.closest('.crow');
+  const active=row?.classList.contains('outline-choice-target');
+  if(active&&!e.shiftKey){
+    const box=row.getBoundingClientRect();
+    const gutter=e.clientX<box.left+20;
+    if(gutter)return {target,mode:e.clientY<box.top+box.height/2?'before':'after',entry};
+    const side=e.target.closest('.outline-slot')?.dataset.dropMode||(e.clientY<box.top+36?'before':e.clientY>box.bottom-36?'after':null);
+    if(side)return {target,mode:'cluster-'+side,entry,slot:row.querySelector('[data-drop-mode="'+side+'"]')};
+  }
+  const header=target.kind==='cluster'?entry.querySelector(':scope > .cluster-head, :scope > .outline-children > .outline-representative-entry > .cluster-head'):entry;
+  const r=header.getBoundingClientRect();
   const fraction=(e.clientY-r.top)/Math.max(1,r.height);
   const canCluster=target.kind==='concept'&&outlineDragRefs.length&&outlineDragRefs.every(ref=>ref.kind==='concept'&&ref.id!==target.id);
+  if(e.shiftKey)return {target,mode:fraction<.5?'before':'after',entry};
   const mode=fraction>=.25&&fraction<=.75?(target.kind==='cluster'?'inside':canCluster?'cluster':fraction<.5?'before':'after'):fraction<.5?'before':'after';
   if(target.kind==='cluster'&&e.clientY>r.bottom)return {target,mode:'inside',entry};
   return {target,mode,entry};
 }
 function renderRaw(){
+  hideOutlineDropChoices();
   ensureListTrees(S);
   const ul=document.getElementById("rawList"); ul.innerHTML="";
   const favUl=document.getElementById("favList"); favUl.innerHTML="";
@@ -2769,14 +2904,26 @@ const rawPane=document.getElementById("pane-raw"), rawList=document.getElementBy
 for(const type of ['dragover','drop'])rawPane.addEventListener(type,e=>{
   if(!outlineDragRefs.length)return;
   if(e.clientY<rawList.getBoundingClientRect().top)return;
-  e.preventDefault();e.stopPropagation();const spec=outlineDropAt(e);clearOutlineMarks();
+  e.preventDefault();e.stopPropagation();
+  if(type==='dragover'){
+    if(e.shiftKey)hideOutlineDropChoices();
+    else showOutlineDropChoices(e.target.closest('.crow'));
+  }
+  const spec=outlineDropAt(e);clearOutlineMarks();
   if(type==='dragover'){
     e.dataTransfer.dropEffect='move';autoScrollPane(rawPane,e);
-    if(spec.entry)spec.entry.classList.add(spec.mode==='cluster'?'drop-cluster':spec.mode==='inside'?'drop-inside':spec.mode==='before'?'drop-before':'drop-after');
+    if(spec.entry)spec.entry.classList.add(spec.mode.startsWith('cluster')?'drop-cluster':spec.mode==='inside'?'drop-inside':spec.mode==='before'?'drop-before':'drop-after');
+    if(spec.slot)spec.slot.classList.add('slot-active');
   }else{
-    if(spec.mode==='cluster')openClusterDialog(false,[spec.target.id,...new Set(outlineDragRefs.map(ref=>ref.id))]);
+    if(spec.mode.startsWith('cluster')&&spec.target.kind==='concept')openClusterDialog(false,[spec.target.id,...new Set(outlineDragRefs.map(ref=>ref.id))],spec.mode==='cluster-before'?'before':'after');
+    else if(spec.mode.startsWith('cluster')&&spec.target.kind==='cluster'){
+      const representativeId=clusterOf(spec.target.id)?.representativeId;
+      moveOutlineItems(outlineDragRefs,spec.target,'inside');
+      if(representativeId)moveOutlineItems(outlineDragRefs,{kind:'concept',id:representativeId},spec.mode==='cluster-before'?'before':'after');
+    }
     else moveOutlineItems(outlineDragRefs,spec.target,spec.mode);
     outlineDragRefs=[];conceptDraggingId=null;conceptDraggingIds=[];
+    hideOutlineDropChoices();
   }
 },true);
 document.getElementById('bExpandClusters').addEventListener('click',()=>{S.clusters.filter(c=>sessionOf(c)===S.activeSession).forEach(c=>c.closed=false);persist();renderRaw();});
