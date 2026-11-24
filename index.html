@@ -431,6 +431,7 @@
         <option value="session6">Search Strategy</option>
         <option value="session7">Representation</option>
         <option value="session8">Knowledge Representation &amp; Reasoning</option>
+        <option value="session9">Reasoning about the Physical World</option>
       </select>
       <button class="btn" id="bAddDataset" title="Create an empty dataset">+ Dataset</button>
     </div>
@@ -583,7 +584,8 @@ const SESSION_INFO = [
   {id:"session5", name:"Evolutionary strategies"},
   {id:"session6", name:"Search Strategy"},
   {id:"session7", name:"Representation"},
-  {id:"session8", name:"Knowledge Representation & Reasoning"}
+  {id:"session8", name:"Knowledge Representation & Reasoning"},
+  {id:"session9", name:"Reasoning about the Physical World"}
 ];
 const datasetsFor = state => SESSION_INFO.concat(Array.isArray(state.customDatasets)?state.customDatasets:[]);
 const datasetName = (id,state=S) =>
@@ -1015,12 +1017,177 @@ function session8Concepts(){
     ...labels.map(label=>({id:'s8c_'+String(++i).padStart(3,'0'),label,type:null,sub:null,mine:false,session:'session8'}))
   ]);
 }
+const SESSION9_GROUPS = [
+  ['task environment/assumptions',[
+    'complexities of the physical world',
+    'fundamental constraints on the physical world',
+    'electrical engineering “laws”',
+    'given performance landscape',
+    'Newton’s laws of physics',
+    'small number of fundamental “laws” about the physical world',
+    'first principles of a class of problems in a domain',
+    'mesa landscape',
+    'combinatorial explosion of possible bugs',
+    'predefined search space',
+    'single computer',
+    'consistent view',
+    'spatial, rather than sequential'
+  ]],
+  ['data',[
+    'detailed representations',
+    'engineering schematics',
+    'mostly known search tree or constraint network',
+    'meaningful information about its functioning',
+    'constraints',
+    'confluences',
+    'library of variables as building blocks of the domain',
+    'diverse qualitative information and knowledge about a physical system',
+    '“bugs” as a basis for understanding a physical system',
+    'sensor/image data stored as bit-string like structures',
+    'mappings of actions to embeddings about higher-level objects',
+    'cells as stores of memories of tentative beliefs'
+  ]],
+  ['representations',[
+    'world models',
+    'propagator model',
+    'first principles',
+    'candidate solutions',
+    'discrete, precise constraints',
+    'Sudoku all-different constraints',
+    'continuous, messy variables',
+    'first principles of a domain',
+    'domain-specific language',
+    'fundamental entities and relations of the domain',
+    'levels of abstraction',
+    'commonsense knowledge',
+    'constraint network',
+    'qualitative representations of knowledge',
+    'assertions',
+    'assumptions',
+    'contradictions',
+    'rules',
+    'beliefs',
+    'justifications',
+    'consequences',
+    'antecedents',
+    'explanations',
+    'in/out labels',
+    'explaining assumptions'
+  ]],
+  ['problem-solving processes',[
+    'reasoning about the physical world',
+    'reflectively reasoning',
+    'causal interpretation of physical systems and how they function',
+    'constraint propagation',
+    'first principles reasoning',
+    'design or repair',
+    'debugging',
+    'learning to debug representations of problems in the physical world',
+    'troubleshooting',
+    'theory formation',
+    'deriving function from structure',
+    'generate-and-test process',
+    'reasoning about a physical system to understand it',
+    'generate-test-and-debug',
+    'adding/removing/re-ordering actions/goals',
+    'prior understanding of the global functioning of the system',
+    'tentative representation of structure and functioning',
+    'interpretation based on a qualitative description of the system',
+    'learning causal structure itself, not just its probabilities',
+    'first principles reasoning',
+    'heuristics',
+    'reasoning from first principles',
+    'debugging',
+    'reasoning about a domain',
+    'debugging strategies',
+    'qualitative reasoning',
+    'envisioning',
+    'debugging representations of the physical world',
+    'reasoning using formal equations',
+    'quantitatively analyzing a physical system',
+    'envisioning',
+    'running a qualitative simulation in the mind’s eye',
+    'predicting and analyzing changes of the qualitative state of a system',
+    'propagating qualitative information',
+    'constraint propagation',
+    'truth maintenance',
+    'tracking provenance',
+    'chronological (means-ends analysis)',
+    'deep learning',
+    'making predictions about the next state of the physical world',
+    'processing information at a high level of abstraction',
+    'process of piecing together tentative representations'
+  ]],
+  ['cognitive assumptions',['general ability to propagate']],
+  ['outcomes',[
+    'symptoms',
+    'discrepancy/constraint violation',
+    'errors of registration',
+    'threshold of understanding',
+    'system functioning',
+    'causal interpretations',
+    'tentative theories',
+    'bugs',
+    'expressiveness',
+    'elaboration tolerance',
+    'robustness',
+    'causal interpretation of a physical system',
+    'goal states as logical limits of a physical system',
+    'causal interpretations',
+    'explaining a system’s transitions between states',
+    'optimizing a system with known functioning',
+    'understanding a system in terms of a qualitative language',
+    'magic of propagation',
+    'tracking interdependencies',
+    'dependency-directed',
+    'combinatorial explosion'
+  ]],
+  ['technologies/tools',['scratchpad/whiteboard','TMS']],
+  ['settings',[
+    'identifying faults in an integrated circuit board (ICB)',
+    'mechanical watch',
+    'CAD software/geometric principles',
+    'CUDA language/GPU chip design principles',
+    'water flowing across containers example',
+    'ICB: transistors, resistors, capacitors',
+    'ICB repair example',
+    'Turing machine'
+  ]],
+  ['theories/people/places',[
+    'engineering backgrounds',
+    'CSPs',
+    'scientist doing controlled experiments',
+    'engineer constructively piecing together evidence',
+    'Ken Forbus',
+    'Johan de Kleer',
+    'Building Problem Solvers',
+    'Gerald Sussman',
+    'MIT tradition',
+    'KLP/econ. Models',
+    'MIT AI lab'
+  ]],
+  ['organizational structure',[
+    'influences on the behavior of a physical system',
+    'constraints as tests or target ranges',
+    'constraints as agents/propagators for constructing causal interpretations',
+    'tentative assumptions',
+    'propagators/agents',
+    'dependency network'
+  ]]
+];
+function session9Concepts(){
+  let i=0,h=0;
+  return SESSION9_GROUPS.flatMap(([heading,labels])=>[
+    {id:'s9h_'+String(++h).padStart(3,'0'),label:heading,type:null,sub:null,mine:false,session:'session9'},
+    ...labels.map(label=>({id:'s9c_'+String(++i).padStart(3,'0'),label,type:null,sub:null,mine:false,session:'session9'}))
+  ]);
+}
 const PALETTE = ["#1c1f24","#2f6df6","#12b886","#f59f00","#e64980","#7950f2"];
 const LEGACY_STORE_KEY = "concept-explorer-v2";
 /* Old deployed pages cannot write this key. Keep their original key untouched. */
 const STORE_KEY = "concept-explorer-protected-v1";
-const STORAGE_BUILD = "2026-11-09-knowledge-representation-reasoning";
-const SUPPORTED_SCHEMA = 16;
+const STORAGE_BUILD = "2026-11-24-physical-world";
+const SUPPORTED_SCHEMA = 17;
 const RECOVERY_PREFIX = STORE_KEY+"-recovery-";
 /* Keep one untouched copy of pre-dataset browser data. This uses a different
    key, so the schema upgrade can never be the only remaining copy. */
@@ -1101,7 +1268,7 @@ function clusterConcepts(id,state=S){
 function blankOntRow(){ const r={id:nid("o")}; (S&&S.types?S.types:DEFAULT_TYPES).forEach(t=>r[t.id]=""); return r; }
 function blankState(){
   return {
-    schema:16,
+    schema:17,
     clusters:[],listTrees:{},listView:"grouped",
     activeSession:"session1",
     customDatasets:[],
@@ -1110,7 +1277,7 @@ function blankState(){
     subs: baseSubs(),
     concepts: SAMPLE.map(([type,sub,label])=>({
       id:nid("c"), label, type, sub: sub ? type+"::"+slug(sub) : null,
-      mine:false, session:"session1" })).concat(session2Concepts(),session3Concepts(),session4Concepts(),session5Concepts(),session6Concepts(),session7Concepts(),session8Concepts()),
+      mine:false, session:"session1" })).concat(session2Concepts(),session3Concepts(),session4Concepts(),session5Concepts(),session6Concepts(),session7Concepts(),session8Concepts(),session9Concepts()),
     causal:[{id:nid("r"), depth:0, text:""}],
     ont:[blankOntRow(), blankOntRow(), blankOntRow()],
     scene:{strokes:[], nodes:[], texts:[], links:[], categoryCards:[]},
@@ -1389,7 +1556,7 @@ function addSession4Seed(d){ return seedSession(d, session4Concepts()); }
 function addSession5Seed(d){ return seedSession(d, session5Concepts()); }
 function addSession6Seed(d){ return seedSession(d, session6Concepts()); }
 function addDatasetSeeds(d){
-  return seedSession(seedSession(addSession6Seed(addSession5Seed(addSession4Seed(addSession3Seed(addSession2Seed(d))))),session7Concepts()),session8Concepts());
+  return seedSession(seedSession(seedSession(addSession6Seed(addSession5Seed(addSession4Seed(addSession3Seed(addSession2Seed(d))))),session7Concepts()),session8Concepts()),session9Concepts());
 }
 function removeDefaultSession2Categories(d){
   d.types=d.types||[]; d.concepts=d.concepts||[];
@@ -1414,7 +1581,7 @@ function markLegacyAsSession1(d){
 function migrate(d){
   if(d.schema!==undefined && (!Number.isInteger(d.schema)||d.schema>SUPPORTED_SCHEMA))
     throw new Error("Unsupported workspace version");
-  if(d.schema===16||d.schema===15||d.schema===14||d.schema===13||d.schema===12) return markLegacyAsSession1(d);
+  if(d.schema===17||d.schema===16||d.schema===15||d.schema===14||d.schema===13||d.schema===12) return markLegacyAsSession1(d);
   if(d.schema===11){                /* add Search Strategy without touching existing work */
     markLegacyAsSession1(d);
     d.schema=12;
@@ -1512,9 +1679,11 @@ function bindNodes(d){
 function hydrate(d){
   const needsRepresentation=!d.schema||d.schema<14;
   const needsKnowledgeRepresentation=!d.schema||d.schema<16;
+  const needsPhysicalWorld=!d.schema||d.schema<17;
   d=migrate(d);
   if(needsRepresentation)seedSession(d,session7Concepts());
   if(needsKnowledgeRepresentation)seedSession(d,session8Concepts());
+  if(needsPhysicalWorld)seedSession(d,session9Concepts());
   d.schema=SUPPORTED_SCHEMA;
   delete d.recoveryBaseRaw;delete d.recoveryLegacyRaw;delete d.recoveryDraftAt;
   d.customDatasets = Array.isArray(d.customDatasets) ? d.customDatasets : [];
