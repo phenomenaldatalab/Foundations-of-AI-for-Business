@@ -377,7 +377,7 @@
       <button class="tool on" data-tool="select" title="Ctrl/⌘ or Shift-click to select multiple objects. Drag empty space to select an area; drag a selected object to move the group. Esc clears selection.">↖ Select</button>
       <button class="btn" id="bFitBoard" type="button" title="Show all board objects without moving them">Fit board</button>
       <button class="tool" data-tool="pen">✎ Draw</button>
-      <button class="tool" data-tool="link" title="Connect two concepts, or a concept and a category card">↔ Connect</button>
+      <button class="tool" data-tool="link" title="Connect any two concepts, clusters or category cards">↔ Connect</button>
       <button class="tool" data-tool="text">T Text</button>
       <button class="tool" data-tool="erase" title="Click or drag across a node, pen stroke, arrow or text to remove it">⌫ Erase</button>
       <span class="sep"></span>
@@ -398,9 +398,9 @@
     </div>
     <div id="canvasFoot">
       <span id="boardHints">
-        <b>Drag</b> a concept or category from the right onto the board; double-click a concept to annotate it
+        <b>Drag</b> a concept or category from the right onto the board; double-click a concept or card title to edit its name
         &nbsp;·&nbsp; a <b>node is a concept</b> (renaming it renames the concept)
-        &nbsp;·&nbsp; <b>Connect</b> a concept to another concept or category card
+        &nbsp;·&nbsp; <b>Connect</b> any two concepts, clusters or category cards
         &nbsp;·&nbsp; click a category card’s arrow to expand it; a blue dot marks an annotation
         &nbsp;·&nbsp; <b>Text</b> is just a note on the sketch
       </span>
@@ -1186,7 +1186,7 @@ const PALETTE = ["#1c1f24","#2f6df6","#12b886","#f59f00","#e64980","#7950f2"];
 const LEGACY_STORE_KEY = "concept-explorer-v2";
 /* Old deployed pages cannot write this key. Keep their original key untouched. */
 const STORE_KEY = "concept-explorer-protected-v1";
-const STORAGE_BUILD = "2026-11-24-physical-world";
+const STORAGE_BUILD = "2026-12-03-cluster-representative-cards";
 const SUPPORTED_SCHEMA = 17;
 const RECOVERY_PREFIX = STORE_KEY+"-recovery-";
 /* Keep one untouched copy of pre-dataset browser data. This uses a different
@@ -1909,7 +1909,12 @@ function nodeColor(n){ const t=typeOf(nodeTypeId(n)); return t?t.color:"#868e96"
 const CARD_W=260, CARD_HEAD_H=53, CARD_ROW_H=24, CARD_VISIBLE_ROWS=9;
 const categoryCards = () => S.scene.categoryCards || [];
 const cardType = card => card.clusterId?clusterOf(card.clusterId):typeOf(card.typeId);
-const cardItems = card => card.clusterId?clusterConcepts(card.clusterId):S.concepts.filter(c=>c.type===card.typeId);
+const cardLabel = card => {
+  const type=cardType(card);
+  if(!type)return '';
+  return card.clusterId?(S.concepts.find(c=>c.id===type.representativeId)?.label||type.name):type.name;
+};
+const cardItems = card => card.clusterId?clusterConcepts(card.clusterId).filter(c=>c.id!==cardType(card)?.representativeId):S.concepts.filter(c=>c.type===card.typeId);
 function cardConceptAt(card,y){
   if(!card.expanded) return null;
   const row=Math.floor((y-card.y-CARD_HEAD_H-4)/CARD_ROW_H);
@@ -1928,7 +1933,7 @@ function boardEndpoint(id){
   const type=card && cardType(card);
   if(!type) return null;
   return {kind:"category",x:card.x+CARD_W/2,y:card.y+CARD_HEAD_H/2,
-          rect:{x:card.x,y:card.y,w:CARD_W,h:CARD_HEAD_H},label:type.name};
+          rect:{x:card.x,y:card.y,w:CARD_W,h:CARD_HEAD_H},label:cardLabel(card)};
 }
 const boardEndpointLabel = endpoint =>
   endpoint.kind==="category" ? "Category: "+endpoint.label : endpoint.label;
@@ -1946,9 +1951,9 @@ function paintCategoryCard(g,card){
   g.fillStyle=t.color; g.fillRect(r.x+1,r.y+9,4,r.h-18);
   g.fillStyle=t.color; g.beginPath(); g.arc(r.x+20,r.y+20,5,0,Math.PI*2); g.fill();
   g.fillStyle="#1c1f24"; g.font="700 13px system-ui,sans-serif"; g.textBaseline="middle";
-  g.fillText(clip(g,t.name,CARD_W-90),r.x+32,r.y+20);
+  g.fillText(clip(g,cardLabel(card),CARD_W-90),r.x+32,r.y+20);
   g.fillStyle="#71787f"; g.font="11px system-ui,sans-serif";
-  g.fillText(items.length+" concept"+(items.length===1?"":"s"),r.x+19,r.y+40);
+  g.fillText(items.length+(card.clusterId?" other concept":" concept")+(items.length===1?"":"s"),r.x+19,r.y+40);
   g.fillStyle="#5c6672"; g.font="15px system-ui,sans-serif";
   g.fillText(card.expanded?"▴":"▾",r.x+r.w-25,r.y+25);
   if(linkFrom===card.id){
@@ -1961,7 +1966,7 @@ function paintCategoryCard(g,card){
     g.beginPath();g.rect(r.x+9,r.y+CARD_HEAD_H+3,r.w-18,r.h-CARD_HEAD_H-8);g.clip();
     if(!items.length){
       g.fillStyle="#8a929b";g.font="11px system-ui,sans-serif";
-      g.fillText("No concepts yet",r.x+19,r.y+CARD_HEAD_H+18);
+      g.fillText(card.clusterId?"No other concepts":"No concepts yet",r.x+19,r.y+CARD_HEAD_H+18);
     } else {
       items.slice(card.scroll,card.scroll+CARD_VISIBLE_ROWS).forEach((c,i)=>{
         const cy=r.y+CARD_HEAD_H+16+i*CARD_ROW_H;
@@ -2087,9 +2092,6 @@ function connectItems(from,to){
   if(!from || !to || from===to) return false;
   const a=boardEndpoint(from), b=boardEndpoint(to);
   if(!a || !b) return false;
-  if(a.kind==="category" && b.kind==="category"){
-    toast("Connect a category to a concept node"); return false;
-  }
   if(S.scene.links.some(l=>l.from===from && l.to===to)){
     toast("These board objects are already connected"); return false;
   }
@@ -2118,7 +2120,7 @@ cv.addEventListener("pointerdown", e=>{
       } else {
         linkFrom=h.id;
         linkGesture={from:h.id,start:p,current:p,moved:false};
-        toast("Click or drag to a concept or category card");
+        toast("Click or drag to a concept, cluster or category card");
       }
     } else { linkFrom=null; linkGesture=null; }
     render(); return;
@@ -2231,10 +2233,19 @@ cv.addEventListener("pointerup", endPointer);
 cv.addEventListener("pointerleave", ()=>{ if(hoverLink){ hoverLink=null; render(); } });
 cv.addEventListener("pointercancel", endPointer);
 cv.addEventListener("dblclick", e=>{
+  if(S.tool!=="select")return;
   const p=pos(e), h=hit(p.x,p.y);
   if(!h) return;
   if(h.kind==="node") openAnnotation(conceptOf(h.obj));
-  else if(h.kind==="category") openAnnotation(cardConceptAt(h.obj,p.y));
+  else if(h.kind==="category"){
+    if(h.toggle)return;
+    if(p.y<h.obj.y+CARD_HEAD_H){
+      const cluster=h.obj.clusterId?clusterOf(h.obj.clusterId):null;
+      const representative=cluster&&S.concepts.find(c=>c.id===cluster.representativeId);
+      if(representative)openAnnotation(representative,true);
+      else openEditor(h.obj,"category");
+    }else openAnnotation(cardConceptAt(h.obj,p.y));
+  }
   else openEditor(h.obj,h.kind);
 });
 
@@ -2294,9 +2305,9 @@ function removeItem(h){
 function openEditor(obj,kind){
   if(!obj) return;
   const r=cv.getBoundingClientRect(), wr=wrap.getBoundingClientRect();
-  editor.value = kind==="node" ? nodeLabel(obj) : obj.text;
+  editor.value = kind==="node" ? nodeLabel(obj) : kind==="category"?cardLabel(obj):obj.text;
   editor.style.display="block";
-  const screen=boardScreenPoint(obj.x,obj.y);
+  const screen=kind==="category"?boardScreenPoint(obj.x+CARD_W/2,obj.y+20):boardScreenPoint(obj.x,obj.y);
   editor.style.left=(screen.x-wr.left+r.left-60)+"px";
   editor.style.top =(screen.y-wr.top +r.top -14)+"px";
   editor._target={obj,kind};
@@ -2308,13 +2319,16 @@ function closeEditor(commit){
   if(editor.style.display==="none") return;
   const t=editor._target;
   if(commit && t){
-    snapshot();
     const v=editor.value.trim();
-    if(t.kind==="node"){
+    if(t.kind==="category"){
+      const type=cardType(t.obj);
+      if(type&&v)type.name=v;
+    }else if(t.kind==="node"){
+      snapshot();
       const c=conceptOf(t.obj);           /* the node is the concept: rename both */
       if(c) c.label = v || c.label;
     }
-    else { if(v) t.obj.text=v; else removeItem({kind:"text",id:t.obj.id}); }
+    else {snapshot(); if(v) t.obj.text=v; else removeItem({kind:"text",id:t.obj.id}); }
     persist();
   }
   editor.style.display="none"; editor._target=null; render(); renderRight();
@@ -2331,14 +2345,15 @@ const annotationBackdrop=document.getElementById("annotationBackdrop");
 const annotationName=document.getElementById("annotationName");
 const annotationText=document.getElementById("annotationText");
 let editingConceptId=null, annotationReturnFocus=null;
-function openAnnotation(concept){
+function openAnnotation(concept,focusName=false){
   if(!concept) return;
   editingConceptId=concept.id;
   annotationReturnFocus=document.activeElement;
   annotationName.value=concept.label;
   annotationText.value=concept.annotation||"";
   annotationBackdrop.hidden=false;
-  annotationText.focus();
+  if(focusName){annotationName.focus();annotationName.select();}
+  else annotationText.focus();
 }
 function closeAnnotation(save){
   if(annotationBackdrop.hidden) return;
@@ -2370,8 +2385,18 @@ annotationBackdrop.addEventListener("keydown",e=>{
   }
 });
 
-function placeNode(concept, x, y){
+function representativeClusterFor(concept){
+  if(!concept)return null;
+  const roots=(S.listTrees||{})[sessionOf(concept)]||[];
+  const candidates=(S.clusters||[]).filter(c=>!c.archived&&sessionOf(c)===sessionOf(concept)&&c.representativeId===concept.id);
+  return candidates.find(c=>locateOutline(roots,{kind:'cluster',id:c.id})?.item.children.some(ref=>ref.kind==='concept'&&ref.id===concept.id))||
+    candidates.sort((a,b)=>clusterConcepts(a.id).length-clusterConcepts(b.id).length)[0]||null;
+}
+function placeNode(concept, x, y, clusterId=null){
   if(!concept) return null;
+  ensureListTrees(S);
+  const cluster=clusterId?clusterOf(clusterId):representativeClusterFor(concept);
+  if(cluster&&!cluster.archived)return placeClusterCard(cluster,x,y);
   boardSelection.clear();
   const existing=S.scene.nodes.find(n=>n.cid===concept.id);
   if(existing){
@@ -2423,12 +2448,24 @@ function placeCategoryCard(type,x,y){
   selected={kind:"category",id:card.id};render();persist();revealBoardItems([selected]);return card;
 }
 function placeClusterCard(cluster,x,y){
+  if(!cluster||cluster.archived)return null;
   const existing=categoryCards().find(c=>c.clusterId===cluster.id);
-  if(existing){selected={kind:'category',id:existing.id};revealBoardItems([selected]);return existing;}
+  if(existing){boardSelection.clear();selected={kind:'category',id:existing.id};boardSelection.set(existing.id,selected);revealBoardItems([selected]);return existing;}
   snapshot();
-  const card={id:nid('card'),clusterId:cluster.id,x:Math.max(0,(x==null?CW/2:x)-CARD_W/2),
-    y:Math.max(0,(y==null?CH/2:y)-CARD_HEAD_H/2),expanded:false,scroll:0};
-  S.scene.categoryCards=categoryCards().concat(card);selected={kind:'category',id:card.id};render();persist();revealBoardItems([selected]);return card;
+  const card=createClusterBoardPlacement(cluster,x,y);
+  boardSelection.clear();selected={kind:'category',id:card.id};boardSelection.set(card.id,selected);
+  render();persist();renderRight();revealBoardItems([selected]);return card;
+}
+/* An intentional re-placement upgrades an old representative node in place.
+   Reuse its endpoint id so existing arrows and undo snapshots remain valid. */
+function createClusterBoardPlacement(cluster,x,y){
+  const node=S.scene.nodes.find(n=>n.cid===cluster.representativeId);
+  const card={...(node||{}),id:node?node.id:nid('card'),clusterId:cluster.id,
+    x:node?node.x-CARD_W/2:Math.max(0,(x==null?CW/2:x)-CARD_W/2),
+    y:node?node.y-CARD_HEAD_H/2:Math.max(0,(y==null?CH/2:y)-CARD_HEAD_H/2),expanded:false,scroll:0};
+  if(node)S.scene.nodes=S.scene.nodes.filter(n=>n.id!==node.id);
+  S.scene.categoryCards=categoryCards().concat(card);
+  return card;
 }
 /* Sketching a brand-new concept on the board adds it to the concept list too,
    so nothing a student thinks of on the canvas escapes the ontology. */
@@ -2532,7 +2569,7 @@ document.addEventListener("keydown", e=>{
    3. Right panel
    ========================================================= */
 const q = () => document.getElementById("search").value.trim().toLowerCase();
-const onBoard = c => S.scene.nodes.some(n=>n.cid===c.id);
+const onBoard = c => S.scene.nodes.some(n=>n.cid===c.id)||(S.clusters||[]).some(group=>!group.archived&&group.representativeId===c.id&&categoryCards().some(card=>card.clusterId===group.id));
 
 function iconBtn(txt,title,fn){
   const b=document.createElement("button");
@@ -2588,10 +2625,14 @@ function draggedConcepts(e){
   return [...new Set(ids)].map(id=>S.concepts.find(c=>c.id===id)).filter(Boolean);
 }
 function placeConceptBatch(concepts,x,y){
-  const fresh=concepts.filter(c=>!S.scene.nodes.some(n=>n.cid===c.id));
+  ensureListTrees(S);
+  const plans=concepts.map(concept=>({concept,cluster:representativeClusterFor(concept)}));
+  const placement=plan=>plan.cluster?categoryCards().find(card=>card.clusterId===plan.cluster.id):S.scene.nodes.find(n=>n.cid===plan.concept.id);
+  const refFor=plan=>{const object=placement(plan);return object?{kind:plan.cluster?'category':'node',id:object.id}:null;};
+  const fresh=plans.filter(plan=>!placement(plan));
   if(!fresh.length){
     boardSelection.clear();
-    const refs=concepts.map(c=>S.scene.nodes.find(n=>n.cid===c.id)).filter(Boolean).map(n=>({kind:'node',id:n.id}));
+    const refs=plans.map(refFor).filter(Boolean);
     refs.forEach(ref=>boardSelection.set(ref.id,ref));selected=refs[refs.length-1]||null;
     revealBoardItems(refs);toast('Showing existing concepts on the board');return;
   }
@@ -2600,14 +2641,16 @@ function placeConceptBatch(concepts,x,y){
   const startX=Math.max(140,Math.min(x==null?160:x,Math.max(140,CW-140-(cols-1)*280)));
   const startY=Math.max(45,y==null?55:y);
   boardSelection.clear();
-  fresh.forEach((c,i)=>{
+  fresh.forEach((plan,i)=>{
     const col=i%cols,row=Math.floor(i/cols);
-    const n={id:nid("n"),cid:c.id,x:Math.min(startX+col*280,Math.max(140,CW-140)),y:startY+row*110};
-    S.scene.nodes.push(n); selected={kind:"node",id:n.id};
-    boardSelection.set(n.id,{kind:"node",id:n.id});
+    const px=Math.min(startX+col*280,Math.max(140,CW-140)),py=startY+row*110;
+    if(plan.cluster)createClusterBoardPlacement(plan.cluster,px,py);
+    else S.scene.nodes.push({id:nid('n'),cid:plan.concept.id,x:px,y:py});
   });
+  const refs=plans.map(refFor).filter(Boolean);
+  refs.forEach(ref=>boardSelection.set(ref.id,ref));selected=refs[refs.length-1]||null;
   render();persist();renderRight();
-  revealBoardItems(concepts.map(c=>S.scene.nodes.find(n=>n.cid===c.id)).filter(Boolean).map(n=>({kind:'node',id:n.id})));
+  revealBoardItems(refs);
   toast("Added "+fresh.length+" concepts to board"+(fresh.length<concepts.length?" (existing nodes kept)":""));
 }
 document.getElementById("bMultiSelect").addEventListener("click",()=>{
@@ -2785,6 +2828,7 @@ function conceptRow(c,opts){
     outlineDragRefs=batch.map(x=>({kind:'concept',id:x.id}));
     e.dataTransfer.setData("application/x-concept-ids",JSON.stringify(batch.map(x=>x.id)));
     e.dataTransfer.setData("text/concept-id", c.id);
+    if(batch.length===1&&opts.clusterId)e.dataTransfer.setData('text/cluster-id',opts.clusterId);
     e.dataTransfer.setData("text/plain", batch.map(conceptNoteText).join("\n\n"));
     e.dataTransfer.effectAllowed=(opts.reorderable||opts.categoryMovable)?"copyMove":"copy";
     conceptDraggingId=c.id;conceptDraggingIds=batch.map(x=>x.id);
@@ -2876,7 +2920,7 @@ function conceptRow(c,opts){
   }
 
   const acts=document.createElement("span"); acts.className="acts";
-  acts.appendChild(iconBtn("+","Add to board",()=>placeNode(c)));
+  acts.appendChild(iconBtn("+","Add to board",()=>placeNode(c,undefined,undefined,opts.clusterId)));
   acts.appendChild(iconBtn("✎","Rename",startEdit));
   acts.appendChild(iconBtn("⇄","Recategorize",()=>{
     if(li.querySelector(".miniSel")) return;
@@ -2977,7 +3021,7 @@ function renderOutline(ul){
       const representative=S.concepts.find(c=>c.id===cluster.representativeId);
       const grip=document.createElement('span');grip.className='cluster-grip';grip.textContent='⠿';grip.draggable=true;grip.title='Drag to move the whole cluster';head.appendChild(grip);
       if(representative){
-        const row=conceptRow(representative,{reorderable:true,showStar:true,tagName:'div'});
+        const row=conceptRow(representative,{reorderable:true,showStar:true,tagName:'div',clusterId:cluster.id});
         row.classList.add('cluster-representative');row.querySelector('.dot').replaceWith(clusterCircle(cluster,representative,true,open));
         head.appendChild(row);
       }else{
