@@ -245,6 +245,7 @@
   .crow.dragging{opacity:.4}
   .crow.drop-before{box-shadow:inset 0 2px 0 var(--accent)}
   .crow.drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
+  .crow.drop-category{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
   #rawList.drop-at-end::after{content:"Drop here";display:block;margin-top:4px;padding:8px;
                               border:1px dashed var(--accent);border-radius:6px;
                               color:var(--accent);text-align:center;font-size:11px}
@@ -2914,8 +2915,8 @@ document.addEventListener("keydown",e=>{
 },true);
 function clearConceptDropMarks(){
   clearOutlineMarks();
-  document.querySelectorAll(".crow.drop-before, .crow.drop-after").forEach(x=>{
-    x.classList.remove("drop-before","drop-after");
+  document.querySelectorAll(".crow.drop-before, .crow.drop-after, .crow.drop-category").forEach(x=>{
+    x.classList.remove("drop-before","drop-after","drop-category");
   });
   document.getElementById("rawList").classList.remove("drop-at-end");
   document.querySelectorAll(".category-drop-target").forEach(x=>x.classList.remove("category-drop-target"));
@@ -2977,7 +2978,9 @@ function conceptRow(c,opts){
     }
   });
   li.draggable=true;
-  li.title='Drag onto a concept to group; hold Shift while dragging to reorder only';
+  li.title=opts.categoryMovable
+    ? 'Drop onto the center of a concept to create a category; hold Shift to move without creating one'
+    : 'Drag onto a concept to group; hold Shift while dragging to reorder only';
   li.addEventListener("dragstart", e=>{
     const batch=selectedConceptIds.has(c.id)?selectedConcepts():[c];
     outlineDragRefs=batch.map(x=>({kind:'concept',id:x.id}));
@@ -2994,28 +2997,47 @@ function conceptRow(c,opts){
     conceptDraggingId=null;conceptDraggingIds=[];outlineDragRefs=[];li.classList.remove("dragging");clearConceptDropMarks();hideOutlineDropChoices();
   });
   if(opts.reorderable||opts.categoryMovable){
+    const dropMode=e=>{
+      const bounds=li.getBoundingClientRect();
+      const fraction=(e.clientY-bounds.top)/Math.max(1,bounds.height);
+      if(opts.categoryMovable&&!e.shiftKey&&fraction>=.25&&fraction<=.75&&
+         outlineDragRefs.length&&outlineDragRefs.every(ref=>ref.kind==='concept'))return 'category';
+      return fraction>.5?'after':'before';
+    };
     li.addEventListener("dragover",e=>{
-      if(!conceptDraggingId || conceptDraggingIds.includes(c.id)) return;
-      e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect="move";
+      if(!conceptDraggingId) return;
+      e.stopPropagation();
+      const overDraggedConcept=conceptDraggingIds.includes(c.id);
+      e.dataTransfer.dropEffect=overDraggedConcept?"none":"move";
+      clearConceptDropMarks();
+      if(overDraggedConcept)return;
+      e.preventDefault();
       if(opts.reorderable) autoScrollPane(document.getElementById("pane-raw"),e);
       if(opts.categoryMovable) autoScrollPane(document.getElementById("pane-cat"),e);
-      clearConceptDropMarks();
-      const r=li.getBoundingClientRect();
-      li.classList.add(e.clientY>r.top+r.height/2?"drop-after":"drop-before");
+      li.classList.add('drop-'+dropMode(e));
+    });
+    li.addEventListener("dragleave",e=>{
+      if(!li.contains(e.relatedTarget))li.classList.remove('drop-before','drop-after','drop-category');
     });
     li.addEventListener("drop",e=>{
-      if(!conceptDraggingId || conceptDraggingIds.includes(c.id)) return;
+      if(!conceptDraggingId) return;
       e.preventDefault(); e.stopPropagation();
-      const r=li.getBoundingClientRect(), after=e.clientY>r.top+r.height/2;
+      if(conceptDraggingIds.includes(c.id))return;
+      const mode=dropMode(e);
       const moved=draggingListConcepts();
-      moved.forEach(item=>{
-        if(opts.categoryMovable){item.type=c.type||null;item.sub=c.sub||null;}
-        if(opts.favZone!==undefined)item.fav=opts.favZone;
-      });
-      if(moveRawConcept(conceptDraggingId,c.id,after)){
-        persist(); opts.categoryMovable?renderRight():renderRaw(); render();
+      if(mode==='category'){
+        const members=moved.filter(item=>sessionOf(item)===sessionOf(c));
+        if(members.length)createCategory('',[c,...members]);
+      }else{
+        moved.forEach(item=>{
+          if(opts.categoryMovable){item.type=c.type||null;item.sub=c.sub||null;}
+          if(opts.favZone!==undefined)item.fav=opts.favZone;
+        });
+        if(moveRawConcept(conceptDraggingId,c.id,mode==='after')){
+          persist(); opts.categoryMovable?renderRight():renderRaw(); render();
+        }
       }
-      conceptDraggingId=null;conceptDraggingIds=[];clearConceptDropMarks();
+      conceptDraggingId=null;conceptDraggingIds=[];outlineDragRefs=[];clearConceptDropMarks();
     });
   }
   li.addEventListener("dblclick", e=>{
@@ -3815,9 +3837,7 @@ function addRawConcept(){
   applyCatValue(c, s.value);
   S.concepts.push(c); i.value=""; persist(); renderRight(); i.focus();
 }
-document.getElementById("bAddType").addEventListener("click",()=>{
-  const input=document.getElementById("newTypeName");
-  let name=input.value.trim();
+function createCategory(name,concepts=[]){
   if(!name){
     const names=new Set(typesForSession().map(category=>category.name.trim().toLowerCase()));
     let number=1;
@@ -3828,7 +3848,13 @@ document.getElementById("bAddType").addEventListener("click",()=>{
   S.types.push({id, name, color:TYPE_COLORS[S.types.length%TYPE_COLORS.length],
                 session:S.activeSession||"session1"});
   S.ont.forEach(r=>{ if(r[id]===undefined) r[id]=""; });
-  input.value=""; persist(); revealCreatedListItem('category',id);toast('Created category “'+name+'”');
+  concepts.forEach(c=>applyCatValue(c,id));
+  persist(); revealCreatedListItem('category',id);toast('Created category “'+name+'”');
+}
+document.getElementById("bAddType").addEventListener("click",()=>{
+  const input=document.getElementById("newTypeName"), name=input.value.trim();
+  input.value="";
+  createCategory(name);
 });
 document.getElementById("newTypeName").addEventListener("keydown",e=>{
   if(e.key==="Enter"){e.preventDefault();document.getElementById("bAddType").click();} e.stopPropagation();
