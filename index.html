@@ -91,6 +91,22 @@
             font-size:11px;max-width:210px}
 
   /* ---------- right panel ---------- */
+  #rightViewTabs{display:flex;gap:4px;padding:8px 12px 0;border-bottom:1px solid var(--line)}
+  .rightViewTab{border:0;border-bottom:2px solid transparent;background:transparent;
+    padding:9px 12px;color:var(--muted);font-weight:600;border-radius:6px 6px 0 0}
+  .rightViewTab:hover{background:var(--accent-soft);color:var(--text)}
+  .rightViewTab[aria-selected="true"]{border-bottom-color:var(--accent);color:var(--accent)}
+  #ontologyPanel,#aiChatPanel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+  #ontologyPanel[hidden],#aiChatPanel[hidden]{display:none}
+  #aiChatHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;
+    border-bottom:1px solid var(--line2)}
+  .chatbotChoice[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+  #aiChatHead a{margin-left:auto;color:var(--accent);font-size:12px}
+  #aiChatHint{padding:8px 12px;margin:0;color:var(--muted);font-size:12px;line-height:1.5;
+    border-bottom:1px solid var(--line2)}
+  #chatbotFrames{display:flex;flex:1;min-height:0}
+  .chatbotFrame{display:block;width:100%;height:100%;flex:1;min-height:0;border:0;background:var(--panel)}
+  .chatbotFrame[hidden]{display:none}
   #rHead{padding:10px 12px 0;display:flex;align-items:center;gap:8px}
   #search{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;padding:7px 10px;outline:none}
   #search:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
@@ -416,6 +432,11 @@
   <div id="grip"></div>
 
   <div id="right">
+    <div id="rightViewTabs" role="tablist" aria-label="Right panel">
+      <button class="rightViewTab" id="ontologyTab" type="button" role="tab" aria-controls="ontologyPanel" aria-selected="true">Ontology</button>
+      <button class="rightViewTab" id="aiChatTab" type="button" role="tab" aria-controls="aiChatPanel" aria-selected="false" tabindex="-1">AI Chat</button>
+    </div>
+    <div id="ontologyPanel" role="tabpanel" aria-labelledby="ontologyTab">
     <div id="rHead">
       <input id="search" placeholder="Search concepts…">
       <button class="btn ghost" id="bListFocus" type="button" title="Expand the concept lists (Esc to return)" aria-pressed="false">⛶ List</button>
@@ -501,6 +522,20 @@
         if the cells feel cramped.</p>
       <div class="addRow"><button class="btn primary" id="bAddOntRow">+ Add row</button></div>
       <div id="ontWrap"></div>
+    </div>
+    </div>
+    <div id="aiChatPanel" role="tabpanel" aria-labelledby="aiChatTab" hidden>
+      <div id="aiChatHead">
+        <button class="btn chatbotChoice" id="chatbotAChoice" type="button" aria-pressed="true" aria-controls="chatbotAFrame">Chatbot A</button>
+        <button class="btn chatbotChoice" id="chatbotBChoice" type="button" aria-pressed="false" aria-controls="chatbotBFrame">Chatbot B</button>
+        <button class="btn ghost" id="bChatFocus" type="button" title="Expand the chat panel (Esc to return)" aria-pressed="false">⛶ Chat</button>
+        <a id="chatbotExternalLink" href="https://udify.app/chatbot/FLeF2NvzROYj1NGs" target="_blank" rel="noopener noreferrer" aria-label="Open Chatbot A in a new tab">Open in new tab</a>
+      </div>
+      <p id="aiChatHint">Export your canvas as a PNG, then upload it in the chat. Upload a new PNG after revising your canvas.</p>
+      <div id="chatbotFrames">
+        <iframe class="chatbotFrame" id="chatbotAFrame" title="Chatbot A" data-src="https://udify.app/chatbot/FLeF2NvzROYj1NGs" allow="microphone; clipboard-write"></iframe>
+        <iframe class="chatbotFrame" id="chatbotBFrame" title="Chatbot B" data-src="https://udify.app/chatbot/t6texzlFVqcb3Mfm" allow="microphone; clipboard-write" hidden></iframe>
+      </div>
     </div>
   </div>
 </div>
@@ -1186,7 +1221,7 @@ const PALETTE = ["#1c1f24","#2f6df6","#12b886","#f59f00","#e64980","#7950f2"];
 const LEGACY_STORE_KEY = "concept-explorer-v2";
 /* Old deployed pages cannot write this key. Keep their original key untouched. */
 const STORE_KEY = "concept-explorer-protected-v1";
-const STORAGE_BUILD = "2026-12-03-cluster-representative-cards";
+const STORAGE_BUILD = "2026-12-06-canvas-card-member-drag";
 const SUPPORTED_SCHEMA = 17;
 const RECOVERY_PREFIX = STORE_KEY+"-recovery-";
 /* Keep one untouched copy of pre-dataset browser data. This uses a different
@@ -1761,7 +1796,7 @@ let DPR=1, CW=0, CH=0, selected=null, linkFrom=null, drag=null, drawing=null, ho
 let linkGesture=null, eraseGesture=false, eraseChanged=false;
 const history=[], future=[];
 const boardSelection=new Map();
-let boardMarquee=null;
+let boardMarquee=null,cardMemberDrag=null;
 const boardView={x:0,y:0,scale:1};
 const boardWorldPoint=(x,y)=>({x:(x-boardView.x)/boardView.scale,y:(y-boardView.y)/boardView.scale});
 const boardScreenPoint=(x,y)=>({x:x*boardView.scale+boardView.x,y:y*boardView.scale+boardView.y});
@@ -1806,6 +1841,7 @@ function resizeCanvas(){
 }
 const boardFocusButton=document.getElementById("bBoardFocus");
 const listFocusButton=document.getElementById("bListFocus");
+const chatFocusButton=document.getElementById("bChatFocus");
 const notesFocusButton=document.getElementById("bNotesFocus");
 let focusMode=null;
 function setFocusMode(mode){
@@ -1815,15 +1851,18 @@ function setFocusMode(mode){
   document.body.classList.toggle("focus-notes",mode==="notes");
   boardFocusButton.textContent=mode==="board"?"↙ Exit board":"⛶ Board";
   listFocusButton.textContent=mode==="list"?"↙ Exit list":"⛶ List";
+  chatFocusButton.textContent=mode==="list"?"↙ Exit chat":"⛶ Chat";
   notesFocusButton.textContent=mode==="notes"?"↙ Exit notes":"⛶ Notes";
   boardFocusButton.setAttribute("aria-pressed",String(mode==="board"));
   listFocusButton.setAttribute("aria-pressed",String(mode==="list"));
+  chatFocusButton.setAttribute("aria-pressed",String(mode==="list"));
   notesFocusButton.setAttribute("aria-pressed",String(mode==="notes"));
   if(mode==="notes") document.getElementById("noteArea").focus();
   if(mode!=="list" && mode!=="notes") requestAnimationFrame(resizeCanvas);
 }
 boardFocusButton.addEventListener("click",()=>setFocusMode(focusMode==="board"?null:"board"));
 listFocusButton.addEventListener("click",()=>setFocusMode(focusMode==="list"?null:"list"));
+chatFocusButton.addEventListener("click",()=>setFocusMode(focusMode==="list"?null:"list"));
 notesFocusButton.addEventListener("click",()=>setFocusMode(focusMode==="notes"?null:"notes"));
 document.addEventListener("keydown",e=>{ if(e.key==="Escape" && focusMode) setFocusMode(null); });
 function snapshot(){
@@ -1831,11 +1870,32 @@ function snapshot(){
   if(history.length>60) history.shift();
   future.length=0; updUndo();
 }
+function captureCardEdit(scope){
+  return {cardEdit:true,scope,scene:S.scene,
+    memberships:S.concepts.filter(c=>scope.ids.includes(c.id)).map(c=>({id:c.id,type:c.type,sub:c.sub})),
+    order:scope.order?S.concepts.map(c=>c.id):null,
+    tree:scope.tree?(S.listTrees[scope.session]||[]):null,
+    clusterFlags:scope.tree?S.clusters.filter(c=>sessionOf(c)===scope.session).map(c=>({id:c.id,representativeId:c.representativeId,closed:c.closed})):null};
+}
+function snapshotCardEdit(scope){
+  history.push(JSON.stringify(captureCardEdit(scope)));
+  if(history.length>60)history.shift();future.length=0;updUndo();
+}
+function restoreBoardHistory(raw){
+  const saved=JSON.parse(raw);
+  if(!saved.cardEdit){const inverse=JSON.stringify(S.scene);S.scene=saved;return inverse;}
+  const inverse=JSON.stringify(captureCardEdit(saved.scope));
+  S.scene=saved.scene;
+  for(const membership of saved.memberships){const c=S.concepts.find(c=>c.id===membership.id);if(c){c.type=membership.type;c.sub=membership.sub;}}
+  if(saved.order){const rank=new Map(saved.order.map((id,i)=>[id,i]));S.concepts.sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));}
+  if(saved.tree){S.listTrees[saved.scope.session]=saved.tree;for(const flags of saved.clusterFlags){const cluster=clusterOf(flags.id);if(cluster){cluster.representativeId=flags.representativeId;cluster.closed=flags.closed;}}}
+  ensureListTrees(S);return inverse;
+}
 function undo(){ if(!history.length) return;
-  future.push(JSON.stringify(S.scene)); S.scene=JSON.parse(history.pop());
+  future.push(restoreBoardHistory(history.pop()));
   selected=null;boardSelection.clear();render();renderRight();persist();updUndo(); }
 function redo(){ if(!future.length) return;
-  history.push(JSON.stringify(S.scene)); S.scene=JSON.parse(future.pop());
+  history.push(restoreBoardHistory(future.pop()));
   selected=null;boardSelection.clear();render();renderRight();persist();updUndo(); }
 function updUndo(){
   document.getElementById("bUndo").disabled=!history.length;
@@ -1926,6 +1986,42 @@ function cardRect(card){
   return {x:card.x,y:card.y,w:CARD_W,
           h:card.expanded ? CARD_HEAD_H+Math.max(1,Math.min(count,CARD_VISIBLE_ROWS))*CARD_ROW_H+12 : CARD_HEAD_H};
 }
+function cardMemberDropAt(gesture,p){
+  const source=categoryCards().find(c=>c.id===gesture.cardId);
+  if(!source)return {kind:'cancel'};
+  const over=categoryCards().slice().reverse().find(card=>{const r=cardRect(card);return p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;});
+  if(over&&over.id!==source.id)return {kind:'cancel'};
+  if(!over)return {kind:'out',point:p};
+  const items=cardItems(source),index=Math.max(0,Math.min(items.length,(source.scroll||0)+Math.floor((p.y-source.y-CARD_HEAD_H-4+CARD_ROW_H/2)/CARD_ROW_H)));
+  return {kind:'reorder',card:source,index};
+}
+function finishCardMemberDrop(gesture,p){
+  const card=categoryCards().find(c=>c.id===gesture.cardId),concept=S.concepts.find(c=>c.id===gesture.conceptId);
+  if(!card||!concept||!cardItems(card).some(c=>c.id===concept.id))return false;
+  const drop=cardMemberDropAt(gesture,p),type=cardType(card),session=sessionOf(type);
+  if(drop.kind==='cancel'){card.scroll=gesture.startScroll;toast('Drop within this card to reorder, or on the board to place a node');return false;}
+  if(drop.kind==='reorder'){
+    const items=cardItems(card),from=items.findIndex(c=>c.id===concept.id),remaining=items.filter(c=>c.id!==concept.id);
+    const at=Math.max(0,Math.min(remaining.length,drop.index-(from<drop.index?1:0)));
+    const ordered=remaining.slice();ordered.splice(at,0,concept);
+    if(ordered.every((c,i)=>c.id===items[i].id))return false;
+    snapshotCardEdit({ids:[concept.id],session,order:!card.clusterId,tree:!!card.clusterId});
+    if(card.clusterId){
+      const anchor=remaining[at]||remaining[remaining.length-1];
+      moveOutlineItems([{kind:'concept',id:concept.id}],{kind:'concept',id:anchor.id},remaining[at]?'before':'after',{session,silent:true});
+    }else{
+      let i=0;S.concepts=S.concepts.map(c=>c.type===card.typeId?ordered[i++]:c);
+    }
+    ensureListTrees(S);persist();renderRight();toast('Concept order updated');return true;
+  }
+  // The card and the board node both reference the same concept.
+  snapshot();
+  let node=S.scene.nodes.find(n=>n.cid===concept.id);
+  if(!node){node={id:nid('n'),cid:concept.id,x:p.x,y:p.y};S.scene.nodes.push(node);}
+  else{node.x=p.x;node.y=p.y;}
+  boardSelection.clear();selected={kind:'node',id:node.id};boardSelection.set(node.id,selected);
+  persist();renderRight();toast('Placed “'+concept.label+'” on the board');return true;
+}
 function boardEndpoint(id){
   const node=S.scene.nodes.find(n=>n.id===id);
   if(node) return {kind:"node",x:node.x,y:node.y,rect:nodeRect(node),label:nodeLabel(node)};
@@ -1970,6 +2066,7 @@ function paintCategoryCard(g,card){
     } else {
       items.slice(card.scroll,card.scroll+CARD_VISIBLE_ROWS).forEach((c,i)=>{
         const cy=r.y+CARD_HEAD_H+16+i*CARD_ROW_H;
+        if(cardMemberDrag&&cardMemberDrag.cardId===card.id&&cardMemberDrag.conceptId===c.id){g.fillStyle='#e8f0ff';g.fillRect(r.x+10,cy-11,r.w-20,CARD_ROW_H-1);}
         g.fillStyle=t.color;g.beginPath();g.arc(r.x+20,cy,3,0,Math.PI*2);g.fill();
         g.fillStyle="#333a43";g.font="12px system-ui,sans-serif";
         g.fillText(clip(g,c.label,CARD_W-68),r.x+31,cy);
@@ -2061,6 +2158,17 @@ function render(target){
     g.fillRect(Math.min(m.x,m.endX),Math.min(m.y,m.endY),Math.abs(m.endX-m.x),Math.abs(m.endY-m.y));
     g.strokeRect(Math.min(m.x,m.endX),Math.min(m.y,m.endY),Math.abs(m.endX-m.x),Math.abs(m.endY-m.y));g.setLineDash([]);
   }
+  if(cardMemberDrag&&cardMemberDrag.moved&&!target){
+    const gesture=cardMemberDrag,drop=gesture.drop,concept=S.concepts.find(c=>c.id===gesture.conceptId);
+    if(drop?.kind==='reorder'){
+      const card=drop.card,r=cardRect(card),y=Math.max(card.y+CARD_HEAD_H+4,Math.min(r.y+r.h-8,card.y+CARD_HEAD_H+4+(drop.index-(card.scroll||0))*CARD_ROW_H));
+      g.strokeStyle='#2f6df6';g.lineWidth=3;g.beginPath();g.moveTo(card.x+12,y);g.lineTo(card.x+CARD_W-12,y);g.stroke();
+    }
+    if(concept){
+      const p=gesture.current;g.fillStyle='rgba(255,255,255,.94)';g.strokeStyle=drop?.kind==='cancel'?'#adb5bd':'#2f6df6';g.lineWidth=1.4;
+      roundRect(g,p.x+12,p.y+12,220,32,6);g.fill();g.stroke();g.fillStyle='#1c1f24';g.font='12px system-ui';g.textBaseline='middle';g.fillText(clip(g,concept.label,202),p.x+21,p.y+28);
+    }
+  }
   g.restore();
   const si=document.getElementById("selInfo");
   if(si) si.textContent=S.scene.nodes.length+" nodes · "+categoryCards().length+" categories · "+S.scene.links.length+" links"+
@@ -2130,6 +2238,15 @@ cv.addEventListener("pointerdown", e=>{
     selected={kind:"category",id:h.id}; render(); persist(); return;
   }
   const extend=e.shiftKey||e.ctrlKey||e.metaKey;
+  if(h&&h.kind==='category'&&!extend){
+    const member=cardConceptAt(h.obj,p.y);
+    if(member){
+      boardSelection.clear();selected={kind:'category',id:h.id};boardSelection.set(h.id,selected);
+      cardMemberDrag={cardId:h.id,conceptId:member.id,start:p,current:p,moved:false,drop:null,startScroll:h.obj.scroll||0,pointerId:e.pointerId,lastScroll:0};
+      cv.style.cursor='grabbing';
+      render();return;
+    }
+  }
   if(!h){
     if(!extend)boardSelection.clear();selected=null;
     boardMarquee={x:p.x,y:p.y,endX:p.x,endY:p.y,initial:new Map(boardSelection)};
@@ -2154,6 +2271,22 @@ cv.addEventListener("pointerdown", e=>{
 });
 cv.addEventListener("pointermove", e=>{
   const p=pos(e);
+  if(S.tool==='select'&&!drag&&!cardMemberDrag){const over=hit(p.x,p.y);cv.style.cursor=over?.kind==='category'&&cardConceptAt(over.obj,p.y)?'grab':'default';}
+  if(cardMemberDrag){
+    const gesture=cardMemberDrag;gesture.current=p;
+    if(Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)>5)gesture.moved=true;
+    if(gesture.moved){
+      const card=categoryCards().find(c=>c.id===gesture.cardId);
+      if(card&&p.x>=card.x&&p.x<=card.x+CARD_W&&Date.now()-gesture.lastScroll>120){
+        const r=cardRect(card),max=Math.max(0,cardItems(card).length-CARD_VISIBLE_ROWS);
+        const delta=p.y>=card.y+CARD_HEAD_H&&p.y<card.y+CARD_HEAD_H+10?-1:p.y>r.y+r.h-15&&p.y<=r.y+r.h?1:0;
+        if(delta){card.scroll=Math.max(0,Math.min(max,(card.scroll||0)+delta));gesture.lastScroll=Date.now();}
+      }
+      gesture.drop=cardMemberDropAt(gesture,p);
+      noteEl.classList.toggle('concept-drop',pointInNotes(e.clientX,e.clientY));
+    }
+    render();return;
+  }
   if(boardMarquee){
     const m=boardMarquee;m.endX=p.x;m.endY=p.y;
     boardSelection.clear();for(const [id,ref] of m.initial)boardSelection.set(id,ref);
@@ -2199,9 +2332,23 @@ cv.addEventListener("wheel",e=>{
   if(!max) return;
   e.preventDefault();
   h.obj.scroll=Math.max(0,Math.min(max,(h.obj.scroll||0)+(e.deltaY>0?1:-1)));
-  render(); persist();
+  if(cardMemberDrag){cardMemberDrag.current=p;cardMemberDrag.drop=cardMemberDropAt(cardMemberDrag,p);}
+  render();if(!cardMemberDrag)persist();
 },{passive:false});
 function endPointer(e){
+  if(cardMemberDrag){
+    const gesture=cardMemberDrag;cardMemberDrag=null;
+    cv.style.cursor='default';
+    const card=categoryCards().find(c=>c.id===gesture.cardId);
+    noteEl.classList.remove('concept-drop');
+    const r=cv.getBoundingClientRect();
+    if(e.type==='pointerup'&&gesture.moved){
+      if(pointInNotes(e.clientX,e.clientY)){if(card)card.scroll=gesture.startScroll;insertConceptIntoNotes(S.concepts.find(c=>c.id===gesture.conceptId));}
+      else if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)finishCardMemberDrop(gesture,pos(e));
+      else if(card)card.scroll=gesture.startScroll;
+    }else if(card)card.scroll=gesture.startScroll;
+    render();return;
+  }
   if(boardMarquee){boardMarquee=null;render();}
   if(drawing){ drawing=null; persist(); }
   if(drag){
@@ -2232,6 +2379,14 @@ function endPointer(e){
 cv.addEventListener("pointerup", endPointer);
 cv.addEventListener("pointerleave", ()=>{ if(hoverLink){ hoverLink=null; render(); } });
 cv.addEventListener("pointercancel", endPointer);
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!cardMemberDrag)return;
+  const gesture=cardMemberDrag;cardMemberDrag=null;
+  cv.style.cursor='default';
+  const card=categoryCards().find(c=>c.id===gesture.cardId);if(card)card.scroll=gesture.startScroll;
+  if(cv.hasPointerCapture(gesture.pointerId))cv.releasePointerCapture(gesture.pointerId);
+  noteEl.classList.remove('concept-drop');e.preventDefault();e.stopImmediatePropagation();render();
+},true);
 cv.addEventListener("dblclick", e=>{
   if(S.tool!=="select")return;
   const p=pos(e), h=hit(p.x,p.y);
@@ -2691,7 +2846,7 @@ function openClusterDialog(empty=false,dropIds=null,dropSide='after'){
   let n=1;while(S.clusters.some(t=>sessionOf(t)===S.activeSession&&t.name.toLowerCase()===("Cluster "+n).toLowerCase()))n++;
   clusterName.value="Cluster "+n;
   document.getElementById("clusterError").textContent="";
-  document.getElementById('clusterDialog').requestSubmit();
+  createClusterFromRequest();
 }
 function closeClusterDialog(){
   clusterBackdrop.hidden=true;clusterRequest=null;
@@ -2702,8 +2857,7 @@ document.getElementById("bSelectionCluster").addEventListener("click",openCluste
 document.getElementById("bContextCluster").addEventListener("click",openClusterDialog);
 document.getElementById("bClusterCancel").addEventListener("click",closeClusterDialog);
 clusterBackdrop.addEventListener("click",e=>{if(e.target===clusterBackdrop)closeClusterDialog();});
-document.getElementById("clusterDialog").addEventListener("submit",e=>{
-  e.preventDefault();
+function createClusterFromRequest(){
   if(!clusterRequest || clusterRequest.session!==S.activeSession){closeClusterDialog();return;}
   const name=clusterName.value.trim();
   const error=document.getElementById("clusterError");
@@ -2725,9 +2879,10 @@ document.getElementById("clusterDialog").addEventListener("submit",e=>{
   S.clusters.push({id,name,color:TYPE_COLORS[S.clusters.length%TYPE_COLORS.length],session:S.activeSession,closed:true,representativeId:concepts[0]?.id||null,representativeUI:1});
   container.splice(Math.min(index-removedBefore,container.length),0,{kind:'cluster',id,children:entries});
   S.listView='grouped';
-  closeClusterDialog();persist();renderRight();
-  toast("Grouped "+concepts.length+" concepts");
-});
+  closeClusterDialog();persist();revealCreatedListItem('cluster',id);
+  toast(concepts.length?"Grouped "+concepts.length+" concepts":"Created empty cluster");
+}
+document.getElementById("clusterDialog").addEventListener("submit",e=>{e.preventDefault();createClusterFromRequest();});
 document.getElementById('bEmptyCluster').addEventListener('click',()=>openClusterDialog(true));
 document.getElementById("right").addEventListener("contextmenu",e=>{
   const row=e.target.closest(".crow[data-concept-id]");
@@ -2944,9 +3099,9 @@ function conceptRow(c,opts){
   return li;
 }
 
-function moveOutlineItems(refs,target,mode){
+function moveOutlineItems(refs,target,mode,options={}){
   ensureListTrees(S);
-  const roots=S.listTrees[S.activeSession]||[];
+  const roots=S.listTrees[options.session||S.activeSession]||[];
   const source=refs.map(ref=>locateOutline(roots,ref)).filter(Boolean);
   const hit=target?locateOutline(roots,target):null;
   if(target&&!hit)return false;
@@ -2964,7 +3119,7 @@ function moveOutlineItems(refs,target,mode){
   const at=mode==='inside'||!hit?destination.length:destination.indexOf(siblingTarget)+(mode==='after'?1:0);
   destination.splice(Math.max(0,at),0,...moved);
   if(mode==='inside'&&hit)clusterOf(hit.item.id).closed=false;
-  persist();renderRight();return true;
+  if(!options.silent){persist();renderRight();}return true;
 }
 function ungroupCluster(id){
   const roots=S.listTrees[S.activeSession]||[],hit=locateOutline(roots,{kind:'cluster',id});
@@ -3218,6 +3373,7 @@ function renderCats(){
     const mine=activeConcepts().filter(c=>c.type===t.id && match(c));
     const blk=document.createElement("div");
     blk.className="typeBlock"+(S.closedTypes[t.id]?" closed":"");
+    blk.dataset.typeId=t.id;
     blk.style.borderColor=t.color;
 
     const head=document.createElement("div"); head.className="typeHead";
@@ -3543,6 +3699,63 @@ function renderRight(){
   render(); // Keep board category cards current after any list edit.
 }
 
+/* A successful create must be visible even with a long list or active search.
+   This changes only the current view, never existing ontology or board data. */
+function revealCreatedListItem(kind,id){
+  setRightView("ontology");
+  document.getElementById('search').value='';
+  renderRight();
+  const pane=kind==='cluster'?'raw':'cat';
+  document.querySelector('.tab[data-pane="'+pane+'"]').click();
+  const target=kind==='cluster'?
+    Array.from(document.querySelectorAll('#rawList .cluster-group')).find(el=>el.dataset.outlineId===id):
+    Array.from(document.querySelectorAll('#catList .typeBlock')).find(el=>el.dataset.typeId===id);
+  if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'center',inline:'nearest'});}
+}
+
+/* Keep the embedded chat mounted when switching views so students retain their
+   conversation and upload drafts. Canvas data is not sent to this frame. */
+let activeChatbot="a";
+function selectChatbot(key){
+  activeChatbot=key==="b"?"b":"a";
+  const chatVisible=!document.getElementById("aiChatPanel").hidden;
+  ["a","b"].forEach(id=>{
+    const name=id.toUpperCase(),active=id===activeChatbot;
+    const frame=document.getElementById("chatbot"+name+"Frame");
+    frame.hidden=!active;
+    document.getElementById("chatbot"+name+"Choice").setAttribute("aria-pressed",String(active));
+    if(active){
+      const link=document.getElementById("chatbotExternalLink");
+      link.href=frame.dataset.src;link.setAttribute("aria-label","Open Chatbot "+name+" in a new tab");
+      if(chatVisible&&!frame.hasAttribute("src"))frame.src=frame.dataset.src;
+    }
+  });
+}
+document.getElementById("chatbotAChoice").addEventListener("click",()=>selectChatbot("a"));
+document.getElementById("chatbotBChoice").addEventListener("click",()=>selectChatbot("b"));
+function setRightView(view){
+  const chat=view==="chat";
+  document.getElementById("ontologyPanel").hidden=chat;
+  document.getElementById("aiChatPanel").hidden=!chat;
+  [["ontologyTab",!chat],["aiChatTab",chat]].forEach(([id,active])=>{
+    const tab=document.getElementById(id);
+    tab.setAttribute("aria-selected",String(active));tab.tabIndex=active?0:-1;
+  });
+  if(chat)selectChatbot(activeChatbot);
+  hideConceptMenu();
+}
+document.getElementById("ontologyTab").addEventListener("click",()=>setRightView("ontology"));
+document.getElementById("aiChatTab").addEventListener("click",()=>setRightView("chat"));
+document.getElementById("rightViewTabs").addEventListener("keydown",e=>{
+  const tabs=Array.from(document.querySelectorAll("#rightViewTabs [role=tab]"));
+  const current=tabs.indexOf(document.activeElement);
+  if(current<0||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+  e.preventDefault();
+  const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:
+    (current+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;
+  tabs[next].click();tabs[next].focus();
+});
+
 document.querySelectorAll(".tab").forEach(t=>{
   t.addEventListener("click",()=>{
     document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
@@ -3603,15 +3816,22 @@ function addRawConcept(){
   S.concepts.push(c); i.value=""; persist(); renderRight(); i.focus();
 }
 document.getElementById("bAddType").addEventListener("click",()=>{
-  const i=document.getElementById("newTypeName"), v=i.value.trim(); if(!v) return;
-  let id="t_"+slug(v); while(S.types.some(t=>t.id===id)) id+="-"+Math.floor(Math.random()*90+10);
-  S.types.push({id, name:v, color:TYPE_COLORS[S.types.length%TYPE_COLORS.length],
+  const input=document.getElementById("newTypeName");
+  let name=input.value.trim();
+  if(!name){
+    const names=new Set(typesForSession().map(category=>category.name.trim().toLowerCase()));
+    let number=1;
+    while(names.has("category "+number)) number++;
+    name="Category "+number;
+  }
+  let id="t_"+slug(name); while(S.types.some(t=>t.id===id)) id+="-"+Math.floor(Math.random()*90+10);
+  S.types.push({id, name, color:TYPE_COLORS[S.types.length%TYPE_COLORS.length],
                 session:S.activeSession||"session1"});
   S.ont.forEach(r=>{ if(r[id]===undefined) r[id]=""; });
-  i.value=""; persist(); renderRight();
+  input.value=""; persist(); revealCreatedListItem('category',id);toast('Created category “'+name+'”');
 });
 document.getElementById("newTypeName").addEventListener("keydown",e=>{
-  if(e.key==="Enter") document.getElementById("bAddType").click(); e.stopPropagation();
+  if(e.key==="Enter"){e.preventDefault();document.getElementById("bAddType").click();} e.stopPropagation();
 });
 document.getElementById("bAddRaw").addEventListener("click",addRawConcept);
 document.getElementById("newRaw").addEventListener("keydown",e=>{ if(e.key==="Enter") addRawConcept(); e.stopPropagation(); });
